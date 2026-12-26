@@ -85,6 +85,10 @@ fun main() {
         testHighlightCodec()
     }
 
+runTest("KeywordRadar word boundary matching") { testKeywordRadarWordBoundaries() }
+runTest("KeywordRadar duplicate rule deduplication") { testKeywordRadarDuplicateRuleDeduplication() }
+runTest("FeedParser timestamp formats and regressions") { testFeedParserTimestampFormats() }
+
     println("ALL $passed PURE-JVM TEST SUITES PASSED.")
 }
 
@@ -654,4 +658,181 @@ private fun testHighlightCodec() {
     assertEquals(2, restored.size, "Highlight JSON round-trip count")
     assertEquals(HighlightColor.BLUE, restored[1].color, "HighlightColor preserved")
     assertEquals("第一段摘录", restored[0].quote, "Highlight quote preserved")
+}
+
+private fun testKeywordRadarWordBoundaries() {
+    val aiRules = listOf(KeywordRule(1, "AI", 4))
+
+    val falsePositiveTitles = listOf(
+        "The captain said chair",
+        "Details inside",
+        "Thai food",
+        "rain",
+        "email",
+        "AIGC",
+        "OpenAI 发布新模型"
+    )
+    for (title in falsePositiveTitles) {
+        val res = KeywordRadar.evaluate(title, "", aiRules)
+        assertEquals(0, res.score, "AI should not match inside '$title'")
+        assertEquals(false, res.blocked, "blocked should be false for '$title'")
+        assertEquals(emptyList<String>(), res.matchedKeywords, "matchedKeywords should be empty for '$title'")
+    }
+
+    val truePositiveTitles = listOf(
+        "AI news",
+        "New AI!",
+        "(AI)",
+        "AI-powered",
+        "said AI.",
+        "人工智能 AI 发展",
+        "OpenAI 与 AI"
+    )
+    for (title in truePositiveTitles) {
+        val res = KeywordRadar.evaluate(title, "", aiRules)
+        assertEquals(4, res.score, "AI should match '$title'")
+        assertEquals(false, res.blocked, "blocked should be false for '$title'")
+        assertEquals(listOf("AI"), res.matchedKeywords, "matchedKeywords should contain AI for '$title'")
+    }
+
+    val summaryMiss = KeywordRadar.evaluate("普通标题", "Details inside", aiRules)
+    assertEquals(0, summaryMiss.score, "AI should not match summary 'Details inside'")
+    assertEquals(emptyList<String>(), summaryMiss.matchedKeywords, "matchedKeywords should be empty on summary miss")
+
+    val summaryHit = KeywordRadar.evaluate("普通标题", "关于 AI 的讨论", aiRules)
+    assertEquals(4, summaryHit.score, "AI should match summary '关于 AI 的讨论'")
+    assertEquals(listOf("AI"), summaryHit.matchedKeywords, "matchedKeywords should contain AI on summary hit")
+
+    // 符号尾缀与连字符英文关键词（C++、C#、GPT-4o）
+    val techRules = listOf(
+        KeywordRule(1, "C++", 3),
+        KeywordRule(2, "C#", 2),
+        KeywordRule(3, "GPT-4o", 4)
+    )
+    val techHit = KeywordRadar.evaluate("学习C++与C#并调用GPT-4o-mini", "", techRules)
+    assertEquals(9, techHit.score, "C++, C#, GPT-4o should all match with valid boundaries")
+    assertEquals(listOf("C++", "C#", "GPT-4o"), techHit.matchedKeywords, "tech matchedKeywords mismatch")
+
+    val techMiss = KeywordRadar.evaluate("abc++ abc# myGPT-4o GPT-4o2", "", techRules)
+    assertEquals(0, techMiss.score, "C++, C#, GPT-4o should not match inside alphanumeric words")
+    assertEquals(emptyList<String>(), techMiss.matchedKeywords, "tech miss should have empty matchedKeywords")
+
+    // 中文关键词保持子串匹配
+    val zhRules = listOf(KeywordRule(1, "苹果", 4))
+    val zhHit1 = KeywordRadar.evaluate("苹果发布新机", "", zhRules)
+    assertEquals(4, zhHit1.score, "Chinese keyword should match prefix substring")
+    assertEquals(false, zhHit1.blocked, "Chinese keyword blocked should be false")
+    assertEquals(listOf("苹果"), zhHit1.matchedKeywords, "Chinese keyword matchedKeywords mismatch")
+
+    val zhHit2 = KeywordRadar.evaluate("吃苹果", "", zhRules)
+    assertEquals(4, zhHit2.score, "Chinese keyword should match suffix substring")
+    assertEquals(listOf("苹果"), zhHit2.matchedKeywords, "Chinese keyword suffix matchedKeywords mismatch")
+}
+
+private fun testKeywordRadarDuplicateRuleDeduplication() {
+    val rules1 = listOf(
+        KeywordRule(1, "AI", 4),
+        KeywordRule(2, "ai", 3),
+        KeywordRule(3, "OpenAI", 2)
+    )
+
+    val r1 = KeywordRadar.evaluate("OpenAI 发布新模型", "", rules1)
+    assertEquals(2, r1.score, "Only OpenAI should score on 'OpenAI 发布新模型'")
+    assertEquals(false, r1.blocked, "r1 blocked should be false")
+    assertEquals(listOf("OpenAI"), r1.matchedKeywords, "r1 matchedKeywords should only contain OpenAI")
+
+    val r2 = KeywordRadar.evaluate("AI 与 OpenAI", "", rules1)
+    assertEquals(6, r2.score, "AI(deduped to 4) + OpenAI(2) should equal 6")
+    assertEquals(false, r2.blocked, "r2 blocked should be false")
+    assertEquals(listOf("AI", "OpenAI"), r2.matchedKeywords, "r2 matchedKeywords should preserve first casing")
+
+    val rules2 = listOf(
+        KeywordRule(1, "AI", 4),
+        KeywordRule(2, "ai", 3)
+    )
+    val r3 = KeywordRadar.evaluate("AI news", "", rules2)
+    assertEquals(4, r3.score, "Duplicate AI/ai should only score once with max abs weight 4")
+    assertEquals(false, r3.blocked, "r3 blocked should be false")
+    assertEquals(listOf("AI"), r3.matchedKeywords, "r3 matchedKeywords should contain AI once")
+
+    // 按绝对值最大权重规则：|-5| > |4| -> 有效权重 -5，保留屏蔽标记，且仅 weight > 0 进入 matchedKeywords
+    val rulesBlockStronger = listOf(
+        KeywordRule(1, "AI", 4),
+        KeywordRule(2, "ai", -5, isBlock = true)
+    )
+    val r4 = KeywordRadar.evaluate("AI news", "", rulesBlockStronger)
+    assertEquals(-5, r4.score, "Stronger abs weight -5 should win over 4")
+    assertEquals(true, r4.blocked, "isBlock=true must not be lost during deduplication")
+    assertEquals(emptyList<String>(), r4.matchedKeywords, "negative effective weight should not enter matchedKeywords")
+
+    // 绝对值相同时取先出现权重，同时保留屏蔽标记
+    val rulesBlockTie = listOf(
+        KeywordRule(1, "AI", 4),
+        KeywordRule(2, "ai", -4, isBlock = true)
+    )
+    val r5 = KeywordRadar.evaluate("AI news", "", rulesBlockTie)
+    assertEquals(4, r5.score, "Tie on abs weight should keep first weight 4")
+    assertEquals(true, r5.blocked, "isBlock=true must be preserved on abs weight tie")
+    assertEquals(listOf("AI"), r5.matchedKeywords, "positive first weight on tie should enter matchedKeywords")
+
+    // disabled 与空白规则不参与去重分组
+    val rulesDisabledFirst = listOf(
+        KeywordRule(1, "ai", 99, isBlock = true, enabled = false),
+        KeywordRule(2, "   ", 10),
+        KeywordRule(3, "AI", 4)
+    )
+    val r6 = KeywordRadar.evaluate("AI news", "", rulesDisabledFirst)
+    assertEquals(4, r6.score, "Disabled and blank rules must not affect deduplication")
+    assertEquals(false, r6.blocked, "Disabled block rule must not block")
+    assertEquals(listOf("AI"), r6.matchedKeywords, "Enabled AI rule should still match")
+}
+
+private fun testFeedParserTimestampFormats() {
+    // 6 种新增修复格式
+    assertEquals(1798279200000L, FeedParser.parseTimestamp("Sat, 26 Dec 2026 10:00:00"), "RFC822 without zone -> UTC")
+    assertEquals(1798300800000L, FeedParser.parseTimestamp("Sat, 26 Dec 2026 10:00:00 CST"), "RFC822 CST -> UTC-6")
+    assertEquals(1798250400000L, FeedParser.parseTimestamp("Sat, 26 Dec 2026 02:00:00 UT"), "RFC822 UT -> UTC")
+    assertEquals(1798250400000L, FeedParser.parseTimestamp("Sat, 26 Dec 2026 10:00:00 +08:00"), "RFC822 colon offset +08:00")
+    assertEquals(1798279200000L, FeedParser.parseTimestamp("2026-12-26 10:00:00"), "Space-separated datetime without zone -> UTC")
+    assertEquals(1798243200000L, FeedParser.parseTimestamp("2026-12-26"), "Date only -> UTC midnight")
+
+    // 固定偏移时区缩写（含夏季日期，验证无 DST 漂移且 BST = +01:00）
+    assertEquals(1782576000000L, FeedParser.parseTimestamp("2026-06-27 10:00:00 CST"), "Summer CST must stay fixed UTC-6")
+    assertEquals(1782583200000L, FeedParser.parseTimestamp("Sat, 27 Jun 2026 10:00:00 PST"), "Summer PST must stay fixed UTC-8")
+    assertEquals(1782550800000L, FeedParser.parseTimestamp("Sat, 27 Jun 2026 10:00:00 BST"), "BST must be UTC+1 (not Asia/Dhaka)")
+    assertEquals(1782572400000L, FeedParser.parseTimestamp("Sat, 27 Jun 2026 10:00:00 EST"), "EST must be fixed UTC-5")
+    assertEquals(1782568800000L, FeedParser.parseTimestamp("Sat, 27 Jun 2026 10:00:00 EDT"), "EDT must be fixed UTC-4")
+    assertEquals(1782572400000L, FeedParser.parseTimestamp("Sat, 27 Jun 2026 10:00:00 CDT"), "CDT must be fixed UTC-5")
+    assertEquals(1782579600000L, FeedParser.parseTimestamp("Sat, 27 Jun 2026 10:00:00 MST"), "MST must be fixed UTC-7")
+    assertEquals(1782576000000L, FeedParser.parseTimestamp("Sat, 27 Jun 2026 10:00:00 MDT"), "MDT must be fixed UTC-6")
+    assertEquals(1782579600000L, FeedParser.parseTimestamp("Sat, 27 Jun 2026 10:00:00 PDT"), "PDT must be fixed UTC-7")
+    assertEquals(1782550800000L, FeedParser.parseTimestamp("Sat, 27 Jun 2026 10:00:00 CET"), "CET must be fixed UTC+1")
+    assertEquals(1782547200000L, FeedParser.parseTimestamp("Sat, 27 Jun 2026 10:00:00 CEST"), "CEST must be fixed UTC+2")
+    assertEquals(1782522000000L, FeedParser.parseTimestamp("Sat, 27 Jun 2026 10:00:00 JST"), "JST must be fixed UTC+9")
+
+    // 常见变体（完整星期名 / ISO 无时区 / 带毫秒 / 前后空白）
+    assertEquals(1798250400000L, FeedParser.parseTimestamp("Saturday, 26 Dec 2026 02:00:00 GMT"), "Full weekday name RFC822")
+    assertEquals(1798279200000L, FeedParser.parseTimestamp("2026-12-26T10:00:00"), "ISO datetime without zone -> UTC")
+    assertEquals(1798250400123L, FeedParser.parseTimestamp("2026-12-26T10:00:00.123+08:00"), "ISO datetime with millis and offset")
+    assertEquals(1798279200123L, FeedParser.parseTimestamp("2026-12-26 10:00:00.123"), "Space-separated datetime with millis")
+    assertEquals(1798250400000L, FeedParser.parseTimestamp("  Sat, 26 Dec 2026 10:00:00 +08:00  "), "Trimmed whitespace around timestamp")
+
+    // 回归用例
+    assertEquals(1798250400000L, FeedParser.parseTimestamp("Sat, 26 Dec 2026 02:00:00 GMT"), "RFC1123 GMT regression")
+    assertEquals(1798250400000L, FeedParser.parseTimestamp("Sat, 26 Dec 2026 10:00:00 +0800"), "RFC1123 +0800 regression")
+    assertEquals(1798250400000L, FeedParser.parseTimestamp("2026-12-26T02:00:00Z"), "ISO Z regression")
+    assertEquals(1798250400000L, FeedParser.parseTimestamp("2026-12-26T10:00:00+08:00"), "ISO +08:00 regression")
+    assertEquals(1798250400123L, FeedParser.parseTimestamp("2026-12-26T02:00:00.123Z"), "ISO millis Z regression")
+    assertEquals(1798250400000L, FeedParser.parseTimestamp("26 Dec 2026 02:00:00 GMT"), "RFC1123 without weekday regression")
+
+    // 非法 / 空白输入（必须返回 0 且不抛异常、不宽松滚动）
+    assertEquals(0L, FeedParser.parseTimestamp(null), "null input should return 0")
+    assertEquals(0L, FeedParser.parseTimestamp(""), "empty input should return 0")
+    assertEquals(0L, FeedParser.parseTimestamp("   "), "blank input should return 0")
+    assertEquals(0L, FeedParser.parseTimestamp("garbage"), "garbage input should return 0")
+    assertEquals(0L, FeedParser.parseTimestamp("2026-13-45"), "invalid month/day should return 0")
+    assertEquals(0L, FeedParser.parseTimestamp("2026-02-30"), "Feb 30 must not roll over")
+    assertEquals(0L, FeedParser.parseTimestamp("2026-12-26 10:00.123"), "fraction without seconds should return 0")
+    assertEquals(0L, FeedParser.parseTimestamp("Sat, 99 Xxx 2026 10:00:00"), "invalid RFC date should return 0")
+    assertEquals(0L, FeedParser.parseTimestamp("Sat, 26 Dec 2026 10:00:00 NOTAZONE"), "unknown timezone should return 0")
 }

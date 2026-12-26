@@ -1,10 +1,21 @@
+// FILE: FeedParser.kt
 package com.infohub.app.core
 
 import java.net.URI
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.Month
 import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.time.format.ResolverStyle
+import java.time.format.SignStyle
+import java.time.temporal.ChronoField
 import java.util.Locale
 
 data class ParsedFeed(
@@ -30,6 +41,24 @@ data class ParsedFeedItem(
  * - Resolves relative links against baseUrl via URI(baseUrl).resolve(link).
  */
 object FeedParser {
+
+    private val STRICT_ISO_DATE: DateTimeFormatter = DateTimeFormatter
+        .ofPattern("uuuu-MM-dd", Locale.US)
+        .withResolverStyle(ResolverStyle.STRICT)
+
+    private val STRICT_TIME: DateTimeFormatter = DateTimeFormatterBuilder()
+        .appendValue(ChronoField.HOUR_OF_DAY, 1, 2, SignStyle.NOT_NEGATIVE)
+        .appendLiteral(':')
+        .appendValue(ChronoField.MINUTE_OF_HOUR, 2)
+        .optionalStart()
+        .appendLiteral(':')
+        .appendValue(ChronoField.SECOND_OF_MINUTE, 2)
+        .optionalStart()
+        .appendFraction(ChronoField.NANO_OF_SECOND, 1, 9, true)
+        .optionalEnd()
+        .optionalEnd()
+        .toFormatter(Locale.US)
+        .withResolverStyle(ResolverStyle.STRICT)
 
     fun parse(
         bytes: ByteArray,
@@ -387,19 +416,219 @@ object FeedParser {
         val s = raw?.trim().orEmpty()
         if (s.isEmpty()) return 0L
         return try {
-            Instant.parse(s).toEpochMilli()
-        } catch (_: Exception) {
             try {
-                OffsetDateTime.parse(s).toInstant().toEpochMilli()
+                return Instant.parse(s).toEpochMilli()
             } catch (_: Exception) {
-                try {
-                    ZonedDateTime.parse(s, DateTimeFormatter.RFC_1123_DATE_TIME)
-                        .toInstant()
-                        .toEpochMilli()
+            }
+            try {
+                return OffsetDateTime.parse(s).toInstant().toEpochMilli()
+            } catch (_: Exception) {
+            }
+            parseIsoLikeDateTime(s)
+                ?: parseRfcDateTime(s)
+                ?: 0L
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    private fun parseIsoLikeDateTime(s: String): Long? {
+        if (s.length < 10) return null
+        if (s[4] != '-' || s[7] != '-') return null
+
+        val datePart = s.substring(0, 10)
+        val localDate = try {
+            LocalDate.parse(datePart, STRICT_ISO_DATE)
+        } catch (_: Exception) {
+            return null
+        }
+
+        if (s.length == 10) {
+            return localDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }
+
+        val sep = s[10]
+        if (sep != 'T' && sep != 't' && sep != ' ') return null
+        val rest = s.substring(11).trim()
+        if (rest.isEmpty()) return null
+
+        val (timePart, tzPart) = splitTimeAndZone(rest)
+        val localTime = try {
+            LocalTime.parse(timePart, STRICT_TIME)
+        } catch (_: Exception) {
+            return null
+        }
+
+        val zone = if (tzPart.isEmpty()) {
+            ZoneOffset.UTC
+        } else {
+            parseZone(tzPart) ?: return null
+        }
+
+        return ZonedDateTime.of(localDate, localTime, zone).toInstant().toEpochMilli()
+    }
+
+    private fun parseRfcDateTime(s: String): Long? {
+        val commaIdx = s.indexOf(',')
+        val expectedDow: DayOfWeek?
+        val body: String
+        if (commaIdx >= 0) {
+            expectedDow = parseEnglishDayOfWeek(s.substring(0, commaIdx).trim()) ?: return null
+            body = s.substring(commaIdx + 1).trim()
+        } else {
+            expectedDow = null
+            body = s
+        }
+
+        val tokens = splitWhitespace(body)
+        if (tokens.size != 4 && tokens.size != 5) return null
+
+        val dayStr = tokens[0]
+        if (dayStr.length !in 1..2 || !dayStr.all { it in '0'..'9' }) return null
+        val day = dayStr.toIntOrNull() ?: return null
+
+        val month = parseEnglishMonth(tokens[1]) ?: return null
+
+        val yearStr = tokens[2]
+        if (yearStr.length != 4 || !yearStr.all { it in '0'..'9' }) return null
+        val year = yearStr.toIntOrNull() ?: return null
+
+        val localDate = try {
+            LocalDate.of(year, month, day)
+        } catch (_: Exception) {
+            return null
+        }
+        if (expectedDow != null && localDate.dayOfWeek != expectedDow) return null
+
+        val (timePart, inlineTz) = splitTimeAndZone(tokens[3])
+        val localTime = try {
+            LocalTime.parse(timePart, STRICT_TIME)
+        } catch (_: Exception) {
+            return null
+        }
+
+        val zone = when (tokens.size) {
+            4 -> if (inlineTz.isEmpty()) ZoneOffset.UTC else (parseZone(inlineTz) ?: return null)
+            5 -> {
+                if (inlineTz.isNotEmpty()) return null
+                parseZone(tokens[4]) ?: return null
+            }
+            else -> return null
+        }
+
+        return ZonedDateTime.of(localDate, localTime, zone).toInstant().toEpochMilli()
+    }
+
+    private fun splitTimeAndZone(raw: String): Pair<String, String> {
+        var i = 0
+        val len = raw.length
+        while (i < len) {
+            val c = raw[i]
+            if ((c in '0'..'9') || c == ':' || c == '.') {
+                i++
+            } else {
+                break
+            }
+        }
+        return raw.substring(0, i) to raw.substring(i).trim()
+    }
+
+    private fun parseZone(rawTz: String): ZoneId? {
+        val tz = rawTz.trim()
+        if (tz.isEmpty()) return null
+        val upper = tz.uppercase(Locale.ROOT)
+        when (upper) {
+            "Z", "UT", "UTC", "GMT" -> return ZoneOffset.UTC
+            "EST" -> return ZoneOffset.ofHours(-5)
+            "EDT" -> return ZoneOffset.ofHours(-4)
+            "CST" -> return ZoneOffset.ofHours(-6)
+            "CDT" -> return ZoneOffset.ofHours(-5)
+            "MST" -> return ZoneOffset.ofHours(-7)
+            "MDT" -> return ZoneOffset.ofHours(-6)
+            "PST" -> return ZoneOffset.ofHours(-8)
+            "PDT" -> return ZoneOffset.ofHours(-7)
+            "BST" -> return ZoneOffset.ofHours(1)
+            "CET" -> return ZoneOffset.ofHours(1)
+            "CEST" -> return ZoneOffset.ofHours(2)
+            "JST" -> return ZoneOffset.ofHours(9)
+        }
+
+        if (tz[0] == '+' || tz[0] == '-') {
+            return try {
+                ZoneOffset.of(tz)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        if ((upper.startsWith("GMT") || upper.startsWith("UTC")) && tz.length > 3) {
+            val offsetPart = tz.substring(3)
+            if (offsetPart[0] == '+' || offsetPart[0] == '-') {
+                return try {
+                    ZoneOffset.of(offsetPart)
                 } catch (_: Exception) {
-                    0L
+                    null
                 }
             }
+        }
+
+        if (ZoneId.SHORT_IDS.containsKey(upper)) {
+            return try {
+                ZoneId.of(upper, ZoneId.SHORT_IDS)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        return try {
+            ZoneId.of(tz)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun splitWhitespace(s: String): List<String> {
+        val result = ArrayList<String>(5)
+        var i = 0
+        val len = s.length
+        while (i < len) {
+            while (i < len && s[i].isWhitespace()) i++
+            if (i >= len) break
+            val start = i
+            while (i < len && !s[i].isWhitespace()) i++
+            result.add(s.substring(start, i))
+        }
+        return result
+    }
+
+    private fun parseEnglishDayOfWeek(token: String): DayOfWeek? {
+        return when (token.lowercase(Locale.ROOT)) {
+            "mon", "monday" -> DayOfWeek.MONDAY
+            "tue", "tuesday" -> DayOfWeek.TUESDAY
+            "wed", "wednesday" -> DayOfWeek.WEDNESDAY
+            "thu", "thursday" -> DayOfWeek.THURSDAY
+            "fri", "friday" -> DayOfWeek.FRIDAY
+            "sat", "saturday" -> DayOfWeek.SATURDAY
+            "sun", "sunday" -> DayOfWeek.SUNDAY
+            else -> null
+        }
+    }
+
+    private fun parseEnglishMonth(token: String): Month? {
+        return when (token.lowercase(Locale.ROOT)) {
+            "jan", "january" -> Month.JANUARY
+            "feb", "february" -> Month.FEBRUARY
+            "mar", "march" -> Month.MARCH
+            "apr", "april" -> Month.APRIL
+            "may" -> Month.MAY
+            "jun", "june" -> Month.JUNE
+            "jul", "july" -> Month.JULY
+            "aug", "august" -> Month.AUGUST
+            "sep", "sept", "september" -> Month.SEPTEMBER
+            "oct", "october" -> Month.OCTOBER
+            "nov", "november" -> Month.NOVEMBER
+            "dec", "december" -> Month.DECEMBER
+            else -> null
         }
     }
 }
