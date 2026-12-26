@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">拾讯 InfoHub</string>
+    <string name="process_text_label">拾讯剪藏</string>
+
+    <!-- Bottom navigation tabs -->
+    <string name="tab_radar">雷达</string>
+    <string name="tab_clips">剪藏</string>
+    <string name="tab_search">聚合搜索</string>
+    <string name="tab_settings">源与设置</string>
+
+    <!-- Tab 1: Radar -->
+    <string name="btn_refresh_all">刷新全部</string>
+    <string name="btn_cancel_task">取消</string>
+    <string name="btn_add_source">新增源</string>
+    <string name="btn_daily_brief">今日简报</string>
+    <string name="filter_high_score">仅看高分</string>
+    <string name="filter_collapse_dup">折叠重复报道</string>
+    <string name="filter_all_groups">全部分组</string>
+    <string name="radar_empty">暂无情报条目，点击右上角「刷新全部」拉取最新内容</string>
+    <string name="radar_item_clip">剪藏</string>
+    <string name="radar_item_clipped">已剪藏</string>
+    <string name="radar_score_fmt">+%1$d分</string>
+    <string name="radar_cluster_fmt">%1$d 个源同时报道</string>
+    <string name="radar_source_fmt">%1$s · %2$s</string>
+    <string name="radar_meta_kw_fmt">%1$s · 命中: %2$s</string>
+    <string name="radar_refreshing">正在并发抓取情报源…</string>
+    <string name="radar_refresh_done">完成：更新 %1$d 源 · 304 省流 %2$d 源 · 新增 %3$d 条 · 失败 %4$d · 熔断跳过 %5$d</string>
+    <string name="digest_copied">已复制今日 Top 10 简报（Markdown）</string>
+    <string name="dialog_daily_brief_title">今日 Top 10 简报（按话题分组）</string>
+    <string name="btn_copy_brief">复制 Markdown</string>
+    <string name="btn_push_brief_webhook">推送到 Webhook</string>
+    <string name="brief_webhook_pushed">今日 Top 10 简报已推送至 Webhook</string>
+
+    <!-- Tab 2: Clips -->
+    <string name="btn_clip_clipboard">剪贴板速收</string>
+    <string name="btn_clip_url">抓 URL 全文</string>
+    <string name="btn_quick_note">纯文本速记</string>
+    <string name="filter_starred_only">仅看星标</string>
+    <string name="filter_unread_only">仅看未读</string>
+    <string name="clips_empty">暂无剪藏，支持其他 App 分享/划词「拾讯剪藏」或上方速收</string>
+    <string name="clip_stats_fmt">%1$d字 · 约%2$d分钟</string>
+    <string name="clip_meta_full_fmt">%1$s%2$s%3$s</string>
+    <string name="clip_saved_toast">已收入剪藏</string>
+    <string name="clip_queued_toast">已加入剪藏队列并正在抓取正文…</string>
+    <string name="clipboard_empty_toast">剪贴板为空</string>
+    <string name="star_on">★ 已星标</string>
+    <string name="star_off">☆ 星标</string>
+
+    <!-- Clip Detail -->
+    <string name="btn_back">返回</string>
+    <string name="btn_font_minus">A-</string>
+    <string name="btn_font_plus">A+</string>
+    <string name="btn_copy_md">复制 MD</string>
+    <string name="btn_open_origin">打开原文</string>
+    <string name="btn_ai_summarize">AI 总结</string>
+    <string name="ai_summarizing_toast">正在调用 AI 生成摘要与建议标签…</string>
+    <string name="ai_summary_done_toast">AI 摘要已生成并写入本地库</string>
+    <string name="ai_card_title">AI 摘要与核心要点</string>
+    <string name="ai_tags_fmt">建议标签：%1$s</string>
+    <string name="hl_yellow">黄</string>
+    <string name="hl_green">绿</string>
+    <string name="hl_blue">蓝</string>
+    <string name="hl_pink">粉</string>
+    <string name="btn_hl_clear">清划线</string>
+    <string name="hl_added_toast">已添加高亮摘录（长按正文选词可精准划线）</string>
+    <string name="hl_cleared_toast">已清除本文所有高亮划线</string>
+    <string name="detail_meta_fmt">%1$s · %2$s%3$s</string>
+    <string name="hint_tags">标签（逗号分隔，如 AI,Android）</string>
+    <string name="hint_note">添加个人批注…</string>
+    <string name="btn_save_meta">保存标签与批注</string>
+    <string name="btn_push_webhook">推至 Webhook</string>
+    <string name="btn_delete_clip">删除剪藏</string>
+    <string name="meta_saved_toast">标签与批注已保存并同步全文索引</string>
+    <string name="md_copied_toast">已复制 Markdown 到剪贴板</string>
+    <string name="webhook_pushed_toast">已推送到 Webhook</string>
+    <string name="webhook_not_configured">请先在「源与设置」中开启并配置 Webhook 地址</string>
+    <string name="webhook_failed_toast">Webhook 推送失败：%1$s</string>
+
+    <!-- Tab 3: Search -->
+    <string name="hint_search_query">搜本地雷达/剪藏/批注，或跨源搜 HN/GitHub/Wiki…</string>
+    <string name="btn_search_local">本地检索</string>
+    <string name="btn_search_remote">跨源聚搜</string>
+    <string name="search_empty">输入关键词即可离线检索本地全文，或一键并发聚合搜索外部情报源</string>
+    <string name="search_local_status">本地检索（引擎：%1$s）命中 %2$d 条</string>
+    <string name="search_remote_loading">正在并发检索 HN / GitHub / Wikipedia…</string>
+    <string name="search_remote_status">跨源聚搜命中 %1$d 条%2$s</string>
+    <string name="btn_to_clip">入剪藏</string>
+    <string name="btn_to_radar">加雷达</string>
+
+    <!-- Tab 4: Sources & Settings -->
+    <string name="section_source_health">情报源健康诊断面板</string>
+    <string name="section_keyword_rules">关键词雷达规则</string>
+    <string name="section_patrol_settings">定时巡检与高分通知（JobScheduler 零常驻）</string>
+    <string name="section_data_tools">导入导出与备份恢复 (SAF)</string>
+    <string name="section_optional_integrations">可选 AI 与高级开关（默认关闭）</string>
+    <string name="patrol_off">关闭定时巡检</string>
+    <string name="patrol_1h">每 1 小时联网巡检</string>
+    <string name="patrol_3h">每 3 小时联网巡检</string>
+    <string name="patrol_6h">每 6 小时联网巡检</string>
+    <string name="notif_status_granted">通知权限：已开启（高分新条目自动合并提醒）</string>
+    <string name="notif_status_denied">通知权限：未开启（仅静默更新，不崩溃）</string>
+    <string name="btn_request_notif_perm">申请通知权限</string>
+    <string name="notif_perm_granted_toast">已获得通知权限</string>
+    <string name="notif_perm_denied_toast">未授予通知权限，定时巡检将保持静默</string>
+    <string name="switch_ai_enabled">启用可选 AI 总结与自动打标签（默认关）</string>
+    <string name="hint_ai_base_url">OpenAI 兼容 Base URL（如 https://api.deepseek.com/v1）</string>
+    <string name="hint_ai_model">模型名称（如 deepseek-chat / gemini-2.5-flash）</string>
+    <string name="hint_ai_api_key">API Key（留空保持已加密密钥，输入 CLEAR 清除）</string>
+    <string name="ai_key_saved">密钥状态：已使用 AndroidKeyStore AES-GCM 加密存储</string>
+    <string name="ai_key_empty">密钥状态：未配置（100% 离线可用）</string>
+    <string name="switch_ai_allow_lan">允许局域网/本机 AI 端点（仍硬屏蔽云元数据）</string>
+    <string name="btn_add_rule">添加规则</string>
+    <string name="btn_import_opml">导入 OPML</string>
+    <string name="btn_export_opml">导出 OPML</string>
+    <string name="btn_export_md">导出剪藏 MD</string>
+    <string name="btn_backup_json">全量 JSON 备份</string>
+    <string name="btn_restore_json">JSON 恢复</string>
+    <string name="switch_jina">启用 r.jina.ai 抓取兜底（弱文本/JS 页自动切换）</string>
+    <string name="hint_searxng">可选 SearXNG 实例地址（留空关闭，如 https://searx.example.com）</string>
+    <string name="switch_webhook">启用飞书/钉钉/企微 Webhook 推送（默认关）</string>
+    <string name="hint_webhook_url">Webhook HTTPS 地址</string>
+    <string name="btn_save_settings">保存配置</string>
+    <string name="settings_saved_toast">设置已保存</string>
+    <string name="btn_probe_source">测速</string>
+    <string name="btn_reset_circuit">重置熔断</string>
+    <string name="btn_delete">删除</string>
+    <string name="health_name_fmt">%1$s [%2$s · %3$s]</string>
+    <string name="health_line_fmt">状态:%1$s · 耗时:%2$dms · 304:%3$d次 · 连败:%4$d · %5$s</string>
+    <string name="rule_item_fmt">%1$s%2$s</string>
+    <string name="circuit_closed">正常</string>
+    <string name="circuit_open">熔断中</string>
+    <string name="circuit_half_open">半开探测</string>
+
+    <!-- Notifications & Widget -->
+    <string name="notif_channel_radar_name">高分雷达提醒</string>
+    <string name="notif_channel_radar_desc">后台定时巡检发现高分雷达新条目时合并推送</string>
+    <string name="notif_radar_title">拾讯雷达发现 %1$d 条高分情报</string>
+    <string name="widget_label">拾讯高分雷达</string>
+    <string name="widget_title">拾讯 · 今日高分雷达</string>
+    <string name="widget_btn_quick_clip">剪贴板速收</string>
+    <string name="widget_btn_refresh">刷新</string>
+    <string name="widget_btn_refreshing">刷新中…</string>
+    <string name="widget_empty">暂无雷达条目，点击右上角「刷新」拉取</string>
+    <string name="widget_score_badge">+%1$d</string>
+    <string name="widget_clip_queued">已将剪贴板内容加入拾讯剪藏</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_add_source_title">新增订阅源 / 监控 / 自定义规则</string>
+    <string name="hint_source_url">输入 RSS/Atom/JSON/网页或 API URL</string>
+    <string name="hint_source_name">自定义名称（可选，留空自动识别）</string>
+    <string name="hint_source_group">分组（默认：技术博客）</string>
+    <string name="hint_rule_items_path">JSON items 路径（如 items / data.list）</string>
+    <string name="hint_rule_title_path">JSON title 字段（默认 title）</string>
+    <string name="hint_rule_link_path">JSON link 字段（默认 url）</string>
+    <string name="hint_rule_summary_path">JSON summary 字段（可选，如 description）</string>
+    <string name="hint_rule_href_prefix">HTML 链接路径前缀（如 /blog/，留空不过滤）</string>
+    <string name="hint_rule_min_title_len">HTML 标题最小长度（默认 8）</string>
+    <string name="dialog_clip_url_title">抓取 URL 全文入剪藏</string>
+    <string name="hint_clip_url">输入文章链接 (https://…)</string>
+    <string name="dialog_quick_note_title">新建纯文本速记</string>
+    <string name="hint_note_title">标题（可选）</string>
+    <string name="hint_note_body">正文内容…</string>
+    <string name="dialog_add_rule_title">新增关键词雷达规则</string>
+    <string name="hint_rule_keyword">关键词（如 Rust、Android、推广）</string>
+    <string name="hint_rule_weight">分值（正向如 +4，负向如 -5）</string>
+    <string name="default_rule_weight">4</string>
+    <string name="check_rule_block">命中即彻底屏蔽该条目</string>
+    <string name="btn_confirm">确定</string>
+    <string name="btn_cancel">取消</string>
+    <string name="op_success_fmt">%1$s</string>
+    <string name="op_error_fmt">操作失败：%1$s</string>
+</resources>
